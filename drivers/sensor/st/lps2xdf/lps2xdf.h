@@ -79,6 +79,9 @@ struct lps2xdf_config {
 	struct rtio_iodev *iodev;
 	rtio_bus_type bus_type;
 #endif
+#ifdef CONFIG_LPS2XDF_STREAM
+	uint8_t fifo_watermark;
+#endif
 	stmdev_ctx_t ctx;
 	union {
 #if (DT_HAS_COMPAT_ON_BUS_STATUS_OKAY(st_lps22df, i2c) || \
