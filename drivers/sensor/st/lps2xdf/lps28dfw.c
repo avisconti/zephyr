@@ -159,6 +159,64 @@ static int lps28dfw_trigger_set(const struct device *dev,
 }
 #endif /* CONFIG_LPS2XDF_TRIGGER */
 
+#ifdef CONFIG_LPS2XDF_STREAM
+static int lps28dfw_stream_configure(const struct device *dev,
+				  uint8_t watermark, bool drdy)
+{
+	const struct lps2xdf_config *cfg = dev->config;
+	const stmdev_ctx_t *ctx = &cfg->ctx;
+	lps28dfw_pin_int_route_t route;
+	int ret;
+
+	/* Configuration runs synchronously before stream reads are started. */
+	if (drdy && true) {
+		return -ENOTSUP;
+	}
+
+	ret = lps28dfw_pin_int_route_get(ctx, &route);
+	if (ret != 0) {
+		return ret;
+	}
+
+	/* Disable acquisition routes while changing the stream configuration. */
+	route.drdy_pres = 0;
+	route.fifo_th = 0;
+	route.fifo_ovr = 0;
+	route.fifo_full = 0;
+	ret = lps28dfw_pin_int_route_set(ctx, &route);
+	if (ret != 0) {
+		return ret;
+	}
+
+	ret = lps28dfw_fifo_mode_set(ctx, LPS28DFW_BYPASS);
+	if (ret != 0) {
+		return ret;
+	}
+
+	ret = lps28dfw_fifo_stop_on_wtm_set(ctx, LPS28DFW_FIFO_EV_FULL);
+	if (ret != 0) {
+		return ret;
+	}
+
+	ret = lps28dfw_fifo_watermark_set(ctx, watermark);
+	if (ret != 0) {
+		return ret;
+	}
+	ret = lps28dfw_fifo_mode_set(ctx, LPS28DFW_STREAM);
+	if (ret != 0) {
+		return ret;
+	}
+
+	route.drdy_pres = drdy ? 1 : 0;
+	route.fifo_th = drdy ? 0 : 1;
+	ret = lps28dfw_pin_int_route_set(ctx, &route);
+	if (ret != 0) {
+		return ret;
+	}
+	return 0;
+}
+#endif /* CONFIG_LPS2XDF_STREAM */
+
 static int st_lps28dfw_init(const struct device *dev)
 {
 	const struct lps2xdf_config *const cfg = dev->config;
@@ -256,6 +314,9 @@ const struct lps2xdf_chip_api st_lps28dfw_chip_api = {
 	.mode_set_odr_raw = lps28dfw_mode_set_odr_raw,
 	.sample_fetch = lps28dfw_sample_fetch,
 	.power_on = st_lps28dfw_init,
+#ifdef CONFIG_LPS2XDF_STREAM
+	.stream_configure = lps28dfw_stream_configure,
+#endif
 #if CONFIG_LPS2XDF_TRIGGER
 	.config_interrupt = lps28dfw_config_interrupt,
 	.handle_interrupt = lps28dfw_handle_interrupt,

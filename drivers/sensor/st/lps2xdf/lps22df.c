@@ -154,6 +154,89 @@ static int lps22df_trigger_set(const struct device *dev,
 }
 #endif /* CONFIG_LPS2XDF_TRIGGER */
 
+#ifdef CONFIG_LPS2XDF_STREAM
+static int lps22df_stream_configure(const struct device *dev,
+				  uint8_t watermark, bool drdy)
+{
+	const struct lps2xdf_config *cfg = dev->config;
+	const stmdev_ctx_t *ctx = &cfg->ctx;
+	lps22df_pin_int_route_t route;
+	lps22df_fifo_ctrl_t fifo_ctrl;
+	lps22df_ctrl_reg4_t ctrl_reg4;
+	int ret;
+
+	/* Configuration runs synchronously before stream reads are started. */
+	if (drdy && true) {
+		return -ENOTSUP;
+	}
+
+	ret = lps22df_pin_int_route_get(ctx, &route);
+	if (ret != 0) {
+		return ret;
+	}
+
+	/* Disable acquisition routes while changing the stream configuration. */
+	route.drdy_pres = 0;
+	route.fifo_th = 0;
+	route.fifo_ovr = 0;
+	route.fifo_full = 0;
+	ret = lps22df_pin_int_route_set(ctx, &route);
+	if (ret != 0) {
+		return ret;
+	}
+
+	ret = lps22df_fifo_mode_set(ctx, LPS22DF_BYPASS);
+	if (ret != 0) {
+		return ret;
+	}
+
+	/*
+	 * The supplied HAL stop-on-watermark setter compares its pointer
+	 * argument instead of the event value. Use the STMEMSC backend.
+	 */
+	ret = lps22df_read_reg(ctx, LPS22DF_FIFO_CTRL,
+			      (uint8_t *)&fifo_ctrl, 1);
+	if (ret != 0) {
+		return ret;
+	}
+	fifo_ctrl.stop_on_wtm = 0;
+	ret = lps22df_write_reg(ctx, LPS22DF_FIFO_CTRL,
+			       (uint8_t *)&fifo_ctrl, 1);
+	if (ret != 0) {
+		return ret;
+	}
+
+	ret = lps22df_fifo_watermark_set(ctx, watermark);
+	if (ret != 0) {
+		return ret;
+	}
+	ret = lps22df_fifo_mode_set(ctx, LPS22DF_STREAM);
+	if (ret != 0) {
+		return ret;
+	}
+
+	route.drdy_pres = drdy ? 1 : 0;
+	route.fifo_th = drdy ? 0 : 1;
+	ret = lps22df_pin_int_route_set(ctx, &route);
+	if (ret != 0) {
+		return ret;
+	}
+
+	/*
+	 * The supplied HAL route setter does not update int_en.
+	 * Complete the configuration through the STMEMSC backend.
+	 */
+	ret = lps22df_read_reg(ctx, LPS22DF_CTRL_REG4,
+			      (uint8_t *)&ctrl_reg4, 1);
+	if (ret != 0) {
+		return ret;
+	}
+	ctrl_reg4.int_en = drdy ? 0 : 1;
+	return lps22df_write_reg(ctx, LPS22DF_CTRL_REG4,
+				(uint8_t *)&ctrl_reg4, 1);
+}
+#endif /* CONFIG_LPS2XDF_STREAM */
+
 static int st_lps22df_init(const struct device *dev)
 {
 	const struct lps2xdf_config *const cfg = dev->config;
@@ -251,6 +334,9 @@ const struct lps2xdf_chip_api st_lps22df_chip_api = {
 	.mode_set_odr_raw = lps22df_mode_set_odr_raw,
 	.sample_fetch = lps22df_sample_fetch,
 	.power_on = st_lps22df_init,
+#ifdef CONFIG_LPS2XDF_STREAM
+	.stream_configure = lps22df_stream_configure,
+#endif
 #if CONFIG_LPS2XDF_TRIGGER
 	.config_interrupt = lps22df_config_interrupt,
 	.handle_interrupt = lps22df_handle_interrupt,

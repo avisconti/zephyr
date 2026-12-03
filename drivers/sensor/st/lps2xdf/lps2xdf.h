@@ -58,6 +58,10 @@ struct lps2xdf_chip_api {
 	api_lps2xdf_mode_set_odr_raw mode_set_odr_raw;
 	api_lps2xdf_sample_fetch sample_fetch;
 	api_lps2xdf_power_on power_on;
+#ifdef CONFIG_LPS2XDF_STREAM
+	int (*stream_configure)(const struct device *dev,
+				uint8_t watermark, bool drdy);
+#endif
 #ifdef CONFIG_LPS2XDF_TRIGGER
 	api_lps2xdf_config_interrupt config_interrupt;
 	api_lps2xdf_handle_interrupt handle_interrupt;
@@ -78,6 +82,9 @@ struct lps2xdf_config {
 	struct rtio *rtio;
 	struct rtio_iodev *iodev;
 	rtio_bus_type bus_type;
+#endif
+#ifdef CONFIG_LPS2XDF_STREAM
+	uint8_t fifo_watermark;
 #endif
 	stmdev_ctx_t ctx;
 	union {
