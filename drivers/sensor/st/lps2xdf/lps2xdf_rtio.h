@@ -18,6 +18,7 @@ static inline uint8_t lps2xdf_bus_reg(rtio_bus_type bus, uint8_t addr)
 
 #define LPS2XDF_SAMPLE_PRESS BIT(0)
 #define LPS2XDF_SAMPLE_TEMP BIT(1)
+#define LPS2XDF_SAMPLE_DRDY BIT(6)
 #define LPS2XDF_SAMPLE_FIFO BIT(7)
 #define LPS2XDF_FIFO_CAPACITY 128
 #define LPS2XDF_FIFO_READ_BATCH 8
@@ -49,7 +50,7 @@ struct lps2xdf_encoded_fifo {
 } __packed;
 
 /*
- * Pending operations for FIFO watermark acquisition.
+ * Pending operations for data-ready or FIFO watermark acquisition.
  * IDLE means no operation is scheduled, not that the stream has stopped.
  */
 enum lps2xdf_stream_action {
@@ -63,7 +64,7 @@ struct lps2xdf_stream {
 	const struct device *dev;
 	struct rtio_iodev_sqe *request;
 
-	/* Current multishot iteration, including waiting for the watermark. */
+	/* Current multishot iteration, including waiting for its interrupt. */
 	bool request_pending;
 
 	uint8_t watermark;
@@ -73,6 +74,10 @@ struct lps2xdf_stream {
 	bool nop_hold;
 	enum lps2xdf_stream_action action;
 	enum sensor_stream_data_opt opt;
+	/* Exactly one acquisition trigger is selected for each stream. */
+	enum sensor_trigger_type trigger;
+	/* Receive storage used to consume DRDY data without returning it. */
+	uint8_t discard[5];
 	uint8_t status[2];
 	uint8_t fifo_ctrl;
 	uint16_t count;
