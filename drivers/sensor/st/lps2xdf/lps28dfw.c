@@ -166,13 +166,10 @@ static int lps28dfw_stream_configure(const struct device *dev,
 	const struct lps2xdf_config *cfg = dev->config;
 	const stmdev_ctx_t *ctx = &cfg->ctx;
 	lps28dfw_pin_int_route_t route;
+	lps28dfw_int_mode_t mode;
 	int ret;
 
 	/* Configuration runs synchronously before stream reads are started. */
-	if (drdy && true) {
-		return -ENOTSUP;
-	}
-
 	ret = lps28dfw_pin_int_route_get(ctx, &route);
 	if (ret != 0) {
 		return ret;
@@ -198,13 +195,27 @@ static int lps28dfw_stream_configure(const struct device *dev,
 		return ret;
 	}
 
-	ret = lps28dfw_fifo_watermark_set(ctx, watermark);
-	if (ret != 0) {
-		return ret;
+	if (drdy) {
+		ret = lps28dfw_interrupt_mode_get(ctx, &mode);
+		if (ret != 0) {
+			return ret;
+		}
+		mode.drdy_latched = 1;
+		ret = lps28dfw_interrupt_mode_set(ctx, &mode);
+		if (ret != 0) {
+			return ret;
+		}
 	}
-	ret = lps28dfw_fifo_mode_set(ctx, LPS28DFW_STREAM);
-	if (ret != 0) {
-		return ret;
+
+	if (!drdy) {
+		ret = lps28dfw_fifo_watermark_set(ctx, watermark);
+		if (ret != 0) {
+			return ret;
+		}
+		ret = lps28dfw_fifo_mode_set(ctx, LPS28DFW_STREAM);
+		if (ret != 0) {
+			return ret;
+		}
 	}
 
 	route.drdy_pres = drdy ? 1 : 0;

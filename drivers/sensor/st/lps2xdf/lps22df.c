@@ -161,15 +161,12 @@ static int lps22df_stream_configure(const struct device *dev,
 	const struct lps2xdf_config *cfg = dev->config;
 	const stmdev_ctx_t *ctx = &cfg->ctx;
 	lps22df_pin_int_route_t route;
+	lps22df_int_mode_t mode;
 	lps22df_fifo_ctrl_t fifo_ctrl;
 	lps22df_ctrl_reg4_t ctrl_reg4;
 	int ret;
 
 	/* Configuration runs synchronously before stream reads are started. */
-	if (drdy && true) {
-		return -ENOTSUP;
-	}
-
 	ret = lps22df_pin_int_route_get(ctx, &route);
 	if (ret != 0) {
 		return ret;
@@ -206,13 +203,27 @@ static int lps22df_stream_configure(const struct device *dev,
 		return ret;
 	}
 
-	ret = lps22df_fifo_watermark_set(ctx, watermark);
-	if (ret != 0) {
-		return ret;
+	if (drdy) {
+		ret = lps22df_interrupt_mode_get(ctx, &mode);
+		if (ret != 0) {
+			return ret;
+		}
+		mode.drdy_latched = 1;
+		ret = lps22df_interrupt_mode_set(ctx, &mode);
+		if (ret != 0) {
+			return ret;
+		}
 	}
-	ret = lps22df_fifo_mode_set(ctx, LPS22DF_STREAM);
-	if (ret != 0) {
-		return ret;
+
+	if (!drdy) {
+		ret = lps22df_fifo_watermark_set(ctx, watermark);
+		if (ret != 0) {
+			return ret;
+		}
+		ret = lps22df_fifo_mode_set(ctx, LPS22DF_STREAM);
+		if (ret != 0) {
+			return ret;
+		}
 	}
 
 	route.drdy_pres = drdy ? 1 : 0;
