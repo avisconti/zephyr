@@ -426,7 +426,7 @@ static int lps2xdf_stream_configure(const struct device *dev)
 	stmdev_ctx_t *ctx = (stmdev_ctx_t *)&cfg->ctx;
 	uint8_t route;
 	uint8_t fifo_ctrl;
-	uint8_t watermark = cfg->fifo_watermark;
+	uint8_t watermark = data->async.stream.watermark;
 	int ret;
 
 	/*
@@ -494,13 +494,19 @@ void lps2xdf_submit_stream(const struct device *dev, struct rtio_iodev_sqe *requ
 	if ((request->sqe.flags & RTIO_SQE_MULTISHOT) == 0 ||
 	    read_cfg->triggers[0].opt > SENSOR_STREAM_DATA_DROP ||
 	    read_cfg->triggers[0].opt < SENSOR_STREAM_DATA_INCLUDE ||
-	    data->odr == 0 || data->odr >= ARRAY_SIZE(lps2xdf_stream_odr) ||
-	    cfg->fifo_watermark == 0 || cfg->fifo_watermark > 127) {
+	    data->odr == 0 || data->odr >= ARRAY_SIZE(lps2xdf_stream_odr)) {
 		rtio_iodev_sqe_err(request, -EINVAL);
 		return;
 	}
 	key = k_spin_lock(&a->lock);
 	first = !atomic_get(&s->active);
+
+	if (s->watermark == 0 || s->watermark > 127) {
+		k_spin_unlock(&a->lock, key);
+		rtio_iodev_sqe_err(request, -EINVAL);
+		return;
+	}
+
 	if (s->request_pending || atomic_get(&a->submit_busy) ||
 	    (!first && s->request != request) || data->handler_drdy != NULL) {
 		k_spin_unlock(&a->lock, key);
